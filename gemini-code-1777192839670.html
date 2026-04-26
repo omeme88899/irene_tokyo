@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Tokyo Travel Planner</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.0/Sortable.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700&display=swap');
+        body { 
+            font-family: 'Noto Sans TC', sans-serif; 
+            background-color: #E8F1F2; /* 延伸自圖片的淡藍色調 */
+            -webkit-tap-highlight-color: transparent;
+        }
+        .app-container { max-width: 500px; margin: 0 auto; min-height: 100vh; position: relative; }
+        .banner { height: 250px; background: url('Gemini_Generated_Image_qwz6v5qwz6v5qwz6.png') center/cover no-repeat; position: relative; }
+        .content-card { 
+            margin-top: -30px; 
+            border-radius: 30px 30px 0 0; 
+            background: white; 
+            min-height: calc(100vh - 220px);
+            padding-bottom: 80px;
+        }
+        .nav-tabs {
+            position: absolute; bottom: 45px; right: 20px;
+            display: flex; gap: 10px;
+        }
+        .tab-btn {
+            background: rgba(255,255,255,0.9);
+            padding: 10px; border-radius: 12px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            color: #2D5A27; transition: all 0.3s;
+        }
+        .tab-btn.active { background: #2D5A27; color: white; }
+        .date-strip { overflow-x: auto; white-space: nowrap; -webkit-overflow-scrolling: touch; }
+        .date-item.active { background: #2D5A27; color: white; border-color: #2D5A27; }
+        .sortable-ghost { opacity: 0.3; background: #f0f0f0; }
+        .flight-card { background: linear-gradient(135deg, #7BB062 0%, #2D5A27 100%); color: white; }
+    </style>
+</head>
+<body>
+    <div id="app" class="app-container">
+        <div class="banner">
+            <div class="nav-tabs">
+                <button v-for="tab in tabs" :key="tab.id" @click="currentTab = tab.id" 
+                        :class="['tab-btn', currentTab === tab.id ? 'active' : '']">
+                    <i :class="tab.icon"></i>
+                </button>
+            </div>
+        </div>
+
+        <div class="content-card shadow-xl p-4">
+            <div v-if="currentTab === 'itinerary'">
+                <div class="flex items-center justify-between bg-blue-50 p-3 rounded-2xl mb-4 border border-blue-100">
+                    <div class="flex items-center gap-3">
+                        <i class="fa-solid fa-cloud-sun text-2xl text-blue-500"></i>
+                        <div>
+                            <p class="text-sm font-bold">東京 18°C</p>
+                            <p class="text-xs text-gray-500">體感 16°C · 濕度 60%</p>
+                        </div>
+                    </div>
+                    <span class="text-xs bg-white px-2 py-1 rounded-full text-blue-600">自動抓取中</span>
+                </div>
+
+                <div class="date-strip flex gap-3 mb-6 pb-2">
+                    <div v-for="(day, idx) in days" :key="idx" 
+                         @click="selectedDay = idx"
+                         :class="['date-item flex flex-col items-center p-3 min-w-[65px] rounded-2xl border-2 transition-all cursor-pointer', selectedDay === idx ? 'active' : 'bg-gray-50 border-gray-100']">
+                        <span class="text-xs uppercase font-bold">{{ day.weekday }}</span>
+                        <span class="text-xl font-bold">{{ day.date }}</span>
+                    </div>
+                </div>
+
+                <div id="sortable-list" class="space-y-4">
+                    <div v-for="(item, index) in filteredItinerary" :key="item.id" class="relative">
+                        <div v-if="item.type === '航班'" class="flight-card p-4 rounded-2xl shadow-md">
+                            <div class="flex justify-between items-center mb-2">
+                                <span class="text-xs bg-white/20 px-2 py-0.5 rounded">{{ item.code }}</span>
+                                <i class="fa-solid fa-plane"></i>
+                            </div>
+                            <div class="flex justify-between items-end">
+                                <div><p class="text-2xl font-bold">KHH</p><p class="text-xs">08:05 AM</p></div>
+                                <div class="text-center flex-1 border-b border-dashed border-white/50 mb-4 mx-4"></div>
+                                <div class="text-right"><p class="text-2xl font-bold">NRT</p><p class="text-xs">12:40 PM</p></div>
+                            </div>
+                        </div>
+
+                        <div v-else class="bg-white border border-gray-100 p-4 rounded-2xl shadow-sm flex gap-4 items-start" @click="openMap(item.name)">
+                            <div class="bg-green-50 p-3 rounded-xl text-green-700">
+                                <i :class="getTypeIcon(item.type)"></i>
+                            </div>
+                            <div class="flex-1">
+                                <h3 class="font-bold text-gray-800">{{ item.name }}</h3>
+                                <p class="text-xs text-gray-400 mt-1"><i class="fa-regular fa-clock mr-1"></i>{{ item.time || '全天' }}</p>
+                                <p v-if="item.note" class="text-sm text-gray-600 mt-2 bg-gray-50 p-2 rounded-lg italic">"{{ item.note }}"</p>
+                            </div>
+                            <button @click.stop="removeItem(index)" class="text-gray-300 hover:text-red-500"><i class="fa-solid fa-trash-can text-sm"></i></button>
+                        </div>
+
+                        <div v-if="index < filteredItinerary.length - 1" class="flex items-center gap-2 my-2 ml-8 text-gray-400 text-xs">
+                            <div class="w-0.5 h-4 bg-gray-200"></div>
+                            <i class="fa-solid fa-train-subway"></i>
+                            <span>約 45 分鐘</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div v-if="currentTab === 'info'" class="space-y-6">
+                <h2 class="text-xl font-bold text-gray-800 border-l-4 border-green-600 pl-3">旅行必備資訊</h2>
+                
+                <div class="bg-yellow-50 p-4 rounded-2xl border border-yellow-100">
+                    <p class="text-sm font-bold mb-2">匯率換算 (1 JPY ≈ 0.21 TWD)</p>
+                    <div class="flex gap-2">
+                        <input type="number" v-model="jpyInput" placeholder="日幣" class="w-full p-2 rounded-lg border-0 shadow-inner">
+                        <div class="flex items-center text-xl font-bold text-yellow-700">➔</div>
+                        <div class="w-full p-2 bg-white rounded-lg font-bold text-center">NT$ {{ (jpyInput * 0.21).toFixed(0) }}</div>
+                    </div>
+                </div>
+
+                <div class="bg-gray-50 p-4 rounded-2xl">
+                    <h3 class="font-bold mb-3"><i class="fa-solid fa-hotel mr-2"></i>住宿資訊</h3>
+                    <div class="space-y-3">
+                        <div class="text-sm bg-white p-3 rounded-xl border border-gray-200">
+                            <p class="font-bold">LYURO 東京清澄</p>
+                            <p class="text-gray-500">東京都江東區清澄1-1-7</p>
+                            <button @click="openMap('LYURO 東京清澄')" class="text-blue-500 text-xs mt-1 block">開啟導航 ➔</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div v-if="currentTab === 'shopping'" class="space-y-4">
+                <h2 class="text-xl font-bold text-gray-800">想要買的東西</h2>
+                <div class="grid grid-cols-2 gap-4">
+                    <div v-for="item in shoppingList" :key="item.id" class="bg-white border rounded-2xl overflow-hidden shadow-sm">
+                        <div class="h-32 bg-gray-100 flex items-center justify-center text-gray-300">
+                            <i class="fa-regular fa-image text-3xl"></i>
+                        </div>
+                        <div class="p-3">
+                            <p class="font-bold text-sm">{{ item.name }}</p>
+                            <p class="text-xs text-gray-500">Uniqlo / 藥妝店</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div v-if="currentTab === 'expense'" class="space-y-4">
+                <div class="bg-green-700 text-white p-6 rounded-3xl text-center">
+                    <p class="text-sm opacity-80">總支出 (日幣)</p>
+                    <h2 class="text-4xl font-bold mt-1">¥ 125,400</h2>
+                </div>
+                <div class="space-y-3">
+                    <div v-for="ex in expenses" :key="ex.id" class="flex justify-between items-center p-3 border-b">
+                        <div>
+                            <p class="font-bold">{{ ex.name }}</p>
+                            <p class="text-xs text-gray-400">{{ ex.category }} · {{ ex.method }}</p>
+                        </div>
+                        <p class="font-bold text-red-600">¥ {{ ex.amount }}</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <button v-if="['itinerary', 'shopping', 'expense'].includes(currentTab)" 
+                class="fixed bottom-6 right-6 w-14 h-14 bg-green-600 text-white rounded-full shadow-2xl flex items-center justify-center text-2xl z-50">
+            <i class="fa-solid fa-plus"></i>
+        </button>
+    </div>
+
+    <script>
+        const { createApp, ref, computed, onMounted } = Vue;
+
+        createApp({
+            setup() {
+                const currentTab = ref('itinerary');
+                const selectedDay = ref(0);
+                const jpyInput = ref(0);
+
+                const tabs = [
+                    { id: 'itinerary', icon: 'fa-solid fa-location-dot' },
+                    { id: 'info', icon: 'fa-solid fa-circle-info' },
+                    { id: 'shopping', icon: 'fa-solid fa-basket-shopping' },
+                    { id: 'expense', icon: 'fa-solid fa-yen-sign' }
+                ];
+
+                const days = [
+                    { weekday: 'Thu', date: '7' },
+                    { weekday: 'Fri', date: '8' },
+                    { weekday: 'Sat', date: '9' },
+                    { weekday: 'Sun', date: '10' },
+                    { weekday: 'Mon', date: '11' },
+                    { weekday: 'Tue', date: '12' },
+                    { weekday: 'Wed', date: '13' },
+                    { weekday: 'Thu', date: '14' }
+                ];
+
+                const itinerary = ref([
+                    { id: 1, day: 0, type: '航班', code: 'IT280', name: '高雄 ➔ 成田', time: '08:05' },
+                    { id: 2, day: 0, type: '景點', name: '極樂寺', note: '日劇倒數第二次戀愛場景', time: '17:00' },
+                    { id: 3, day: 0, type: '景點', name: '鎌倉高校前平交道', note: '灌籃高手著名場景 sunset' },
+                    { id: 4, day: 1, type: '景點', name: 'ZLAND supply house 衝浪', time: '09:00' },
+                    { id: 5, day: 1, type: '美食', name: '江之島吻仔魚丼', time: '13:00' },
+                ]);
+
+                const filteredItinerary = computed(() => {
+                    return itinerary.value.filter(item => item.day === selectedDay.value);
+                });
+
+                const getTypeIcon = (type) => {
+                    const icons = { '景點': 'fa-solid fa-camera', '美食': 'fa-solid fa-utensils', '住宿': 'fa-solid fa-bed', '航班': 'fa-solid fa-plane' };
+                    return icons[type] || 'fa-solid fa-star';
+                };
+
+                const openMap = (location) => {
+                    window.open(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(location)}`, '_blank');
+                };
+
+                const removeItem = (idx) => {
+                    if(confirm('確定要刪除此行程嗎？')) itinerary.value.splice(idx, 1);
+                };
+
+                onMounted(() => {
+                    const el = document.getElementById('sortable-list');
+                    Sortable.create(el, { animation: 150, ghostClass: 'sortable-ghost' });
+                });
+
+                return {
+                    currentTab, tabs, days, selectedDay, filteredItinerary, getTypeIcon, 
+                    openMap, jpyInput, removeItem,
+                    shoppingList: [{id: 1, name: '藥妝店美白面膜'}, {id: 2, name: 'Uniqlo 聯名T恤'}],
+                    expenses: [{id: 1, name: '晚餐餺飥', amount: 1500, category: '飲食', method: '現金'}]
+                };
+            }
+        }).mount('#app');
+    </script>
+</body>
+</html>
